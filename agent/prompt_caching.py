@@ -1,9 +1,14 @@
-"""Anthropic prompt caching (system_and_3 strategy).
+"""Anthropic prompt caching (system_and_3 strategy) and Gemini explicit caching.
 
+For Anthropic models:
 Reduces input token costs by ~75% on multi-turn conversations by caching
 the conversation prefix. Uses 4 cache_control breakpoints (Anthropic max):
   1. System prompt (stable across all turns)
   2-4. Last 3 non-system messages (rolling window)
+
+For Gemini models (explicitly via gemini_native_adapter):
+Uses explicit cachedContents API for the stable prefix (system prompt + first
+memory message). Minimum token thresholds apply: 1024 for 2.5 Flash, 2048 for 2.5 Pro.
 
 Pure functions -- no class state, no AIAgent dependency.
 """

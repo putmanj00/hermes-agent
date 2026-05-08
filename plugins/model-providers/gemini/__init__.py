@@ -36,16 +36,19 @@ class GeminiProfile(ProviderProfile):
         base_url = context.get("base_url") or self.base_url
 
         raw_thinking_config = _build_gemini_thinking_config(model, reasoning_config)
-        if not raw_thinking_config:
-            return {}
-
         body: dict[str, Any] = {}
-        if self.name == "gemini" and _is_gemini_openai_compat_base_url(base_url):
-            thinking_config = _snake_case_gemini_thinking_config(raw_thinking_config)
-            if thinking_config:
-                body["extra_body"] = {"google": {"thinking_config": thinking_config}}
-        else:
-            body["thinking_config"] = raw_thinking_config
+        if raw_thinking_config:
+            if self.name == "gemini" and _is_gemini_openai_compat_base_url(base_url):
+                thinking_config = _snake_case_gemini_thinking_config(raw_thinking_config)
+                if thinking_config:
+                    body["extra_body"] = {"google": {"thinking_config": thinking_config}}
+            else:
+                body["thinking_config"] = raw_thinking_config
+        
+        cache_ttl = context.get("cache_ttl")
+        if cache_ttl:
+            body["cache_ttl"] = cache_ttl
+            
         return body
 
 

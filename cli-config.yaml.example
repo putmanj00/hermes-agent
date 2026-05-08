@@ -362,14 +362,24 @@ compression:
   # auxiliary section below (auxiliary.compression.provider / model).
 
 # =============================================================================
-# Anthropic prompt caching TTL
+# Prompt Caching Config (Anthropic & Gemini)
 # =============================================================================
 # When prompt caching is active (Claude via OpenRouter or native Anthropic),
 # Anthropic supports two TTL tiers for cached prefixes: "5m" (default) and
 # "1h". Other values are ignored and "5m" is used.
 #
+# Gemini caching is explicit and uses Google-side state.
+#
 prompt_caching:
   cache_ttl: "5m" # use "1h" for long sessions with pauses between turns
+  
+  # Gemini: Explicitly delete Google-side caches when the agent exits, instead
+  # of waiting for TTL expiry. Cuts API quota pressure.
+  cleanup_on_exit: true
+  
+  # Gemini: Path to the SQLite registry that shares cache resources across
+  # processes and restarts. If unset, defaults to ~/.hermes/state/gemini_cache.sqlite.
+  # gemini_registry_path: "~/.hermes/state/gemini_cache.sqlite"
 
 # =============================================================================
 # Auxiliary Models (Advanced — Experimental)

@@ -833,6 +833,9 @@ class GeminiNativeClient:
         self._http = http_client or httpx.Client(
             timeout=timeout or httpx.Timeout(connect=15.0, read=600.0, write=30.0, pool=30.0)
         )
+        
+        from agent.gemini_caching import _ACTIVE_ADAPTERS
+        _ACTIVE_ADAPTERS.add(self)
 
     def close(self) -> None:
         self.is_closed = True
@@ -880,6 +883,9 @@ class GeminiNativeClient:
         timeout: Any = None,
         **_: Any,
     ) -> Any:
+        if model.startswith("google/"):
+            model = model.split("/", 1)[1]
+            
         thinking_config = None
         if isinstance(extra_body, dict):
             thinking_config = extra_body.get("thinking_config") or extra_body.get("thinkingConfig")
@@ -894,6 +900,100 @@ class GeminiNativeClient:
             stop=stop,
             thinking_config=thinking_config,
         )
+
+        cache_ttl = None
+        if isinstance(extra_body, dict):
+            cache_ttl = extra_body.get("cache_ttl")
+
+        if cache_ttl:
+            from agent.gemini_caching import (
+                get_registry,
+                compute_prefix_hash,
+                create_cached_content,
+                should_cache,
+            )
+
+            sys_inst = request.get("systemInstruction")
+            contents = request.get("contents", [])
+            sys_text = ""
+            if sys_inst:
+                sys_text = sys_inst.get("parts", [{}])[0].get("text", "")
+            
+            first_msg_text = ""
+            if contents:
+                first_msg = contents[0]
+                if first_msg.get("role") == "user":
+                    parts = first_msg.get("parts", [])
+                    first_msg_text = "".join(p.get("text", "") for p in parts if isinstance(p.get("text"), str))
+
+            ttl_seconds = 300
+            if cache_ttl == "1h":
+                ttl_seconds = 3600
+            elif cache_ttl.endswith("m"):
+                try:
+                    ttl_seconds = int(cache_ttl[:-1]) * 60
+                except:
+                    pass
+            elif cache_ttl.endswith("s"):
+                try:
+                    ttl_seconds = int(cache_ttl[:-1])
+                except:
+                    pass
+
+            cache_first_msg = (len(contents) > 1)
+            hash_first_msg_text = first_msg_text if cache_first_msg else ""
+            prefix_hash = compute_prefix_hash(sys_text, hash_first_msg_text, model)
+            
+            cached_name = None
+            now = time.time()
+            registry = get_registry()
+            
+            cached_data = registry.get(prefix_hash)
+            if cached_data:
+                name, expires_at = cached_data
+                cached_name = name
+                logger.debug(f"gemini_caching: cache hit {name}")
+            
+            if cached_name:
+                request["cachedContent"] = cached_name
+                if "systemInstruction" in request:
+                    del request["systemInstruction"]
+                if "tools" in request:
+                    del request["tools"]
+                if "toolConfig" in request:
+                    del request["toolConfig"]
+                if contents and cache_first_msg:
+                    request["contents"] = contents[1:]
+            else:
+                prefix_tokens = (len(sys_text) + len(hash_first_msg_text)) // 4
+                
+                if should_cache(prefix_tokens, model):
+                    logger.debug(f"gemini_caching: cache miss, creating for ~{prefix_tokens} tokens")
+                    try:
+                        cached_contents = [contents[0]] if (contents and cache_first_msg) else []
+                        new_name = create_cached_content(
+                            api_key=self.api_key,
+                            model=model,
+                            system_instruction=sys_inst,
+                            contents=cached_contents,
+                            ttl_seconds=ttl_seconds,
+                            tools=request.get("tools"),
+                            tool_config=request.get("toolConfig"),
+                        )
+                        registry.set(prefix_hash, new_name, now + ttl_seconds, model)
+                        logger.debug(f"gemini_caching: created {new_name}")
+                        
+                        request["cachedContent"] = new_name
+                        if "systemInstruction" in request:
+                            del request["systemInstruction"]
+                        if "tools" in request:
+                            del request["tools"]
+                        if "toolConfig" in request:
+                            del request["toolConfig"]
+                        if contents and cache_first_msg:
+                            request["contents"] = contents[1:]
+                    except Exception as e:
+                        logger.warning(f"gemini_caching: failed to create cached content: {e}")
 
         if stream:
             return self._stream_completion(model=model, request=request, timeout=timeout)

@@ -1390,6 +1390,13 @@ class AIAgent:
             _ttl = _pc_cfg.get("cache_ttl", "5m")
             if _ttl in ("5m", "1h"):
                 self._cache_ttl = _ttl
+                
+            if _pc_cfg.get("cleanup_on_exit", True):
+                try:
+                    from agent.gemini_caching import register_shutdown_hook
+                    register_shutdown_hook()
+                except Exception as _e:
+                    logger.debug(f"Failed to register gemini caching shutdown hook: {_e}")
         except Exception:
             pass
 
@@ -8961,6 +8968,7 @@ class AIAgent:
                 anthropic_max_output=_ant_max,
                 supports_reasoning=self._supports_reasoning_extra_body(),
                 qwen_session_metadata=_qwen_meta,
+                cache_ttl=getattr(self, "_cache_ttl", "5m"),
             )
 
         # ── Legacy flag path ────────────────────────────────────────────
@@ -9007,6 +9015,7 @@ class AIAgent:
             lmstudio_reasoning_options=self._lmstudio_reasoning_options_cached() if _is_lmstudio else None,
             anthropic_max_output=_ant_max,
             provider_name=self.provider,
+            cache_ttl=getattr(self, "_cache_ttl", "5m"),
         )
 
     def _supports_reasoning_extra_body(self) -> bool:

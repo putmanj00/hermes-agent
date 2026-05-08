@@ -345,6 +345,7 @@ class ChatCompletionsTransport(ProviderTransport):
 
         if provider_name == "gemini":
             raw_thinking_config = _build_gemini_thinking_config(model, reasoning_config)
+            cache_ttl_val = params.get("cache_ttl")
             if _is_gemini_openai_compat_base_url(base_url):
                 thinking_config = _snake_case_gemini_thinking_config(raw_thinking_config)
                 if thinking_config:
@@ -355,6 +356,9 @@ class ChatCompletionsTransport(ProviderTransport):
                     extra_body["extra_body"] = openai_compat_extra
             elif raw_thinking_config:
                 extra_body["thinking_config"] = raw_thinking_config
+            
+            if cache_ttl_val:
+                extra_body["cache_ttl"] = cache_ttl_val
         elif provider_name == "google-gemini-cli":
             thinking_config = _build_gemini_thinking_config(model, reasoning_config)
             if thinking_config:
@@ -462,6 +466,7 @@ class ChatCompletionsTransport(ProviderTransport):
             model=model,
             base_url=params.get("base_url"),
             reasoning_config=reasoning_config,
+            cache_ttl=params.get("cache_ttl"),
         )
         if profile_body:
             extra_body.update(profile_body)
