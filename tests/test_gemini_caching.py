@@ -11,6 +11,17 @@ from agent.gemini_caching import (
     _GEMINI_CACHE_REGISTRY,
 )
 
+@pytest.fixture(autouse=True)
+def isolated_registry(tmp_path):
+    import agent.gemini_caching
+    import threading
+    with patch("hermes_cli.config.load_config") as mock_cfg:
+        mock_cfg.return_value = {"prompt_caching": {"gemini_registry_path": str(tmp_path / "test_cache.sqlite")}}
+        agent.gemini_caching._registry = None
+        agent.gemini_caching._registry_init_lock = threading.Lock()
+        yield
+        agent.gemini_caching._registry = None
+
 def test_prefix_hash_stable():
     hash1 = compute_prefix_hash("system", "memory", "gemini-2.5-flash")
     hash2 = compute_prefix_hash("system", "memory", "gemini-2.5-flash")
